@@ -156,7 +156,7 @@ latest week only. An edit recalculates its own week and, if that changes what wa
    from the first start to the last end, and step 10 counts its minutes like any sleep's, the time up included.
    *Added 2026-11-27:* the owner slept 02:04–05:35, walked around for about 10 minutes with the heart rate near 100, and slept
    again 06:14–10:24. Step 7 kept the two apart (39 minutes up, almost none of them asleep), and the day counted only the
-   second part: 3h 49m instead of 7h 11m, recovery 65% instead of 87%.
+   second part: 3h 49m instead of 7h 11m, recovery 65% instead of 89% (with the owner's own profile).
    *Departures from NOOP, and why:*
    - Only sleeps with more minutes asleep than awake (step 10) join. NOOP's detector never keeps a mostly awake stretch, but
      Pulse's does: the owner's time in bed before falling asleep, 2026-11-19 to 11-27, gave nine "naps" that were 2–48% asleep. With NOOP's rule
@@ -166,7 +166,8 @@ latest week only. An edit recalculates its own week and, if that changes what wa
    - NOOP keeps the parts apart and adds them up for the day, with the time between them all awake and one wake-up. Pulse
      stores one sleep, so every screen shows the same night, and step 10 judges the time between the parts like every other
      minute of a sleep, so the night chart and the totals agree. On 2026-11-27, 33 of the 39 minutes between the parts counted as
-     awake and 6 still minutes between the walking as asleep: 431 minutes asleep instead of NOOP's 422, and 9 wake-ups instead of 7.
+     awake and 6 still minutes between the walking as asleep. Another 3 minutes inside the parts changed, because the heart-rate
+     median is now the whole night's: 431 minutes asleep instead of NOOP's 422, and 9 wake-ups instead of 7.
    **Main sleep of a day** = the longest non-nap session that **ends** on that calendar day.
 9. **Finished:** a sleep is shown only once, at some point between its end and the next sleep, **15 of 45 minutes** in a row
    are clearly awake (`A > 2.5`, or HR 10+ bpm above the sleep's), or the band was off the wrist for an hour; or once a later

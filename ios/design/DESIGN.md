@@ -175,7 +175,7 @@ Steps are counted by the band, never estimated, so no step number carries "Estim
 Today has a "STEPS" card under the calories card (`monoCard`): the count in `title`, "of 10,000" (the goal) in `caption`, a progress
 bar toward the goal (`accent` fill on a `border` track, full at the goal), and one `caption` with how long the band counted that day
 ("Counted for 9h 12m"). Counting starts when you wake: minutes inside the day's sleeps count neither steps nor time. A day the band never counted shows `--` and the `caption` "Counts steps while your iPhone is near the band."
-(the owner's wording, 2026-11-28; the band's stored history holds too little motion to count steps, docs/METRICS.md §15). While the band streams, today's count includes the minute in progress and moves as you walk (every 5 seconds,
+(wording the owner chose, 2026-11-28; the band's stored history holds too little motion to count steps, docs/METRICS.md §15). While the band streams, today's count includes the minute in progress and moves as you walk (every 5 seconds,
 `numericText` transition), on Today and on the Activity tab. When the band isn't counting right now, today's card adds a second
 `caption` saying why: "Paused while you sleep.", "Paused: the band isn't on your wrist.", "Paused: the band's battery is low.",
 "Not counting: the band isn't connected." or "Waiting for the band…".

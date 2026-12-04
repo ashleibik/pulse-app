@@ -1,6 +1,6 @@
 // NOOP's own tests of the bridge, Packages/StrandAnalytics/Tests/StrandAnalyticsTests/BridgedNightGroupsTests.swift
 // at commit 2a1de7609843b095505274ad6fc811757210be80 (PolyForm Noncommercial License 1.0.0, Copyright 2026 NoopApp),
-// with the same inputs and expected groups. The two that test NOOP's main-night pick are left out: Pulse doesn't port it.
+// with the same inputs and expected groups. Its checks of NOOP's main-night pick (one test and part of another) are left out: Pulse doesn't port it.
 
 import Foundation
 import Testing
