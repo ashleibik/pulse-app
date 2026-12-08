@@ -65,8 +65,11 @@ All styles follow Dynamic Type.
   The title never truncates: the status pill next to it gives way first.
 - Syncing is invisible (no sheets, popups, toasts or spinners). The status pill (`StatusPill`) shows
   the band battery when all is well, and a `warn` outline + one word only when something needs you
-  (Bluetooth off, band not found, battery low, sync problem). Pull to refresh on any tab is the
-  manual way; "Sync now", "Sync anyway" (only while paused for low battery) and the log live in
+  (Bluetooth off, band not found, battery low, sync problem). The battery is the band's last reading:
+  once the band has been away longer than 30 minutes, the pill says band not found instead of an old
+  low-battery warning, and Settings > Band shows the reading with the time it was taken. Pull to refresh on any tab is the
+  manual way; "Sync now", "Sync anyway" (only while paused for low battery: below 5%, Pulse stays connected and syncs again by
+  itself once the band is charging, docs/METRICS.md §15) and the log live in
   Settings > Band, and act in place without opening a sheet.
 
 ## 4b. Today (home)

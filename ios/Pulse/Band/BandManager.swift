@@ -139,6 +139,9 @@ final class BandManager {
     @ObservationIgnored private var connectRequested = false
     /// "Sync anyway": the next pull ignores the low-battery pause.
     @ObservationIgnored private var lowBatteryOverride = false
+    /// The low-battery pause (`LowBatteryPause`): no new download starts, the connection stays open, and each pull time reads
+    /// only the battery. Every battery reading decides it again.
+    @ObservationIgnored private var lowBatteryPaused = false
     /// Pulse was opened while a sleep waited: recalculate after the next pull even if it brings nothing new.
     @ObservationIgnored private var recalculateAfterOpening = false
     @ObservationIgnored private var overrideLogged = false
@@ -162,9 +165,7 @@ final class BandManager {
     static let spinnerAfter: Duration = .seconds(4)
     /// Warn about the band battery below this (pulls pause below `lowBatteryPercent`).
     static let batteryWarnPercent = 15.0
-    static let lowBatteryPercent = 5.0
-    /// After a low-battery pause the band is left alone this long, then asked again.
-    static let lowBatteryRetry: TimeInterval = 20 * 60
+    static let lowBatteryPercent = LowBatteryPause.pausePercent
     static let chargeMessage = "Charge your band to keep syncing"
 
     /// Watchdog: if the band sends nothing for this long during a pull, ask again.
@@ -173,30 +174,56 @@ final class BandManager {
     @ObservationIgnored private var syncStartedAt = Date.now
     @ObservationIgnored private var lastPullAt: Date?
     @ObservationIgnored private var pullNumber = 0
-    @ObservationIgnored private var pausedUntil: Date?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectFailures = 0
 
-    private static func isLow(_ percent: Double?, charging: Bool?) -> Bool {
-        guard let percent else { return false }
-        return percent < lowBatteryPercent && charging != true
-    }
-
     /// The newest battery reading in this connection (the stored one may be older).
     @ObservationIgnored private var lastBatteryReading: Double?
-    /// Set once the battery was seen rising: it is on the charger.
-    @ObservationIgnored private var batteryRose = false
+    /// Charging or not, from the readings of this connection, when the band doesn't say.
+    @ObservationIgnored private var chargingGuess = ChargingGuess()
 
     /// Is the band charging right now? The band's own report wins (CHARGING_ON / CHARGING_OFF events,
-    /// or the charging flag in its BATTERY_LEVEL event). Without one: a battery that went up by 1 %
-    /// or more since the last reading is on the charger. nil = unknown.
-    private func chargingState(_ newInfo: BandSession.Info, previousPercent: Double?) -> Bool? {
+    /// or the charging flag in its BATTERY_LEVEL event). Without one, `ChargingGuess` judges from the
+    /// readings. nil = unknown (never seen charging in this connection).
+    private func chargingState(_ newInfo: BandSession.Info) -> Bool? {
         if let reported = newInfo.isCharging { return reported }
-        if !batteryRose, let now = newInfo.batteryPercent, let before = previousPercent, now >= before + 1 {
-            batteryRose = true
-            traceLine(String(format: "CHARGING (inferred): band battery rose from %.1f%% to %.1f%%", before, now))
+        guard let now = newInfo.batteryPercent, now != lastBatteryReading else {
+            return chargingGuess.isCharging ? true : nil
         }
-        return batteryRose ? true : nil
+        let was = chargingGuess.isCharging
+        let charging = chargingGuess.add(now)
+        if charging != was {
+            traceLine(String(format: "CHARGING (inferred): %@ at %.1f%%", charging ? "band battery rising, on the charger" : "band battery falling, off the charger", now))
+        }
+        return charging ? true : (was ? false : nil)
+    }
+
+    /// Every battery reading decides the low-battery pause again (`LowBatteryPause`). Paused, no new download starts: a
+    /// download already running finishes, the connection stays open and each pull time reads only the battery. Charging, or
+    /// back at 5%, the next pull runs at once.
+    private func updatePause(percent: Double?, charging: Bool?) {
+        guard let percent else { return }
+        let low = LowBatteryPause.isLow(percent, charging: charging)
+        let shown = Int(percent.rounded())
+        if low, stage == .syncing, lowBatteryOverride, !overrideLogged {
+            overrideLogged = true
+            traceLine("FORCED: user override at band battery \(shown)%")
+        }
+        if low && !lowBatteryPaused {
+            lowBatteryPaused = true
+            traceLine("PAUSED: band battery \(shown)% is below \(Int(Self.lowBatteryPercent))% and not charging. No new downloads; staying connected and reading the battery at each pull time")
+            if stage != .syncing { stage = .paused(Self.chargeMessage) }    // a running download finishes first (finish())
+        } else if !low && lowBatteryPaused {
+            lowBatteryPaused = false
+            traceLine("RESUMED: band battery \(shown)%\(charging == true ? ", charging" : ""): syncing again")
+            if case .paused = stage { stage = .idle }
+            lastPullAt = nil        // the next pull is due now
+        }
+    }
+
+    /// Where the screens rest after a pull: paused while the band is too low, else up to date.
+    private var stageAfterPull: Stage {
+        lowBatteryPaused ? .paused(Self.chargeMessage) : .upToDate
     }
 
     var isBusy: Bool { stage == .searching || stage == .connecting || stage == .syncing }
@@ -224,12 +251,18 @@ final class BandManager {
         }
         guard let record else { return nil }
         if case .paused = stage { return .batteryLow(Int((record.batteryPercent ?? 0).rounded())) }
+        // A band away this long: its last battery reading is old news, not a warning (DESIGN.md §4).
+        if isLost(record, now: now) { return .bandNotFound }
         if let battery = record.batteryPercent, battery < Self.batteryWarnPercent, !record.isCharging {
             return .batteryLow(Int(battery.rounded()))
         }
-        if !isConnected, now.timeIntervalSince(record.lastSeenAt ?? .distantPast) > Self.lostAfter { return .bandNotFound }
         if case .failed = stage { return .syncProblem }
         return nil
+    }
+
+    /// Not connected and not heard from for longer than `lostAfter`: what Pulse shows about the band is old.
+    func isLost(_ record: BandRecord, now: Date = .now) -> Bool {
+        !isConnected && now.timeIntervalSince(record.lastSeenAt ?? .distantPast) > Self.lostAfter
     }
 
     /// Sync log detail: off = history packets summarized once per batch (small log).
@@ -293,7 +326,6 @@ final class BandManager {
         self.context = context
         lowBatteryOverride = overrideLowBattery
         overrideLogged = false
-        if overrideLowBattery { pausedUntil = nil }
         if isConnected && hasSession {
             pull()
         } else if Self.pairedBand(in: context) != nil {
@@ -311,7 +343,6 @@ final class BandManager {
     /// Ask for the connection if there is a paired band and none yet.
     private func keepConnected(force: Bool = false) {
         guard let context, let record = Self.pairedBand(in: context) else { return }
-        if !force, let pausedUntil, Date.now < pausedUntil { return }
         ensureLink(context: context)
         guard !isConnected, !connectRequested || force else { return }
         connectRequested = true
@@ -332,7 +363,12 @@ final class BandManager {
     /// Start a pull on the open connection.
     private func pull() {
         guard isConnected, hasSession, stage != .syncing else { return }
-        if let pausedUntil, Date.now < pausedUntil, !lowBatteryOverride { return }
+        if lowBatteryPaused && !lowBatteryOverride {
+            // Paused for low battery: read only the battery. Charging or back at 5%, its answer ends the pause and pulls.
+            lastPullAt = .now
+            worker?.askBattery()
+            return
+        }
         progress = BandSession.Progress()
         lastPullAt = .now
         syncStartedAt = .now
@@ -685,7 +721,7 @@ final class BandManager {
 
         progress = BandSession.Progress()
         lastBatteryReading = nil
-        batteryRose = false
+        chargingGuess = ChargingGuess(lastReading: record.batteryPercent)
         badFrames = 0
         hasSession = true
         stage = .syncing
@@ -744,7 +780,7 @@ final class BandManager {
             case .info(let newInfo):
                 info = newInfo
                 let record = context.flatMap { Self.pairedBand(in: $0) }
-                let charging = chargingState(newInfo, previousPercent: lastBatteryReading ?? record?.batteryPercent)
+                let charging = chargingState(newInfo)
                 if let percent = newInfo.batteryPercent { lastBatteryReading = percent }
                 if let record {
                     // Only what the band actually reported: an unknown value never wipes the last one.
@@ -753,18 +789,8 @@ final class BandManager {
                     if let firmware = newInfo.firmware { record.firmwareVersion = firmware }
                     record.lastSeenAt = .now
                 }
-                if stage == .syncing, Self.isLow(newInfo.batteryPercent, charging: charging) {
-                    if lowBatteryOverride {
-                        if !overrideLogged {
-                            overrideLogged = true
-                            traceLine("FORCED: user override at band battery \(Int((newInfo.batteryPercent ?? 0).rounded()))%")
-                        }
-                    } else {
-                        pauseForLowBattery(newInfo.batteryPercent ?? 0)
-                        return
-                    }
-                }
-                // The band woke Pulse (e.g. an event in the background): a chance to pull.
+                updatePause(percent: newInfo.batteryPercent, charging: charging)
+                // The band woke Pulse (e.g. an event in the background), or the pause just ended: a chance to pull.
                 if stage != .syncing { pullIfDue() }
 
             case .progress(let newProgress):
@@ -807,20 +833,6 @@ final class BandManager {
         }
     }
 
-    /// The band is nearly empty: stop cleanly and leave it alone for a while. Nothing unsaved was
-    /// acked, so whatever the band still holds is simply sent again later (after charging).
-    private func pauseForLowBattery(_ percent: Double) {
-        traceLine("PAUSED: band battery \(Int(percent.rounded()))% is below \(Int(Self.lowBatteryPercent))% and not charging")
-        stopWatchdog()
-        showsSyncSpinner = false
-        stage = .paused(Self.chargeMessage)
-        pausedUntil = Date.now.addingTimeInterval(Self.lowBatteryRetry)
-        endSession()
-        link?.disconnect()
-        if recordsSaved > 0 { recomputeSaved() }
-        scheduleReconnect(after: Self.lowBatteryRetry)
-    }
-
     /// For the sync log, to see what a pull costs.
     private static func phoneBattery() -> String {
         UIDevice.current.isBatteryMonitoringEnabled = true
@@ -838,7 +850,6 @@ final class BandManager {
         guard let context else { return }
         progress.clearingOldData = false
         lowBatteryOverride = false
-        pausedUntil = nil
         let saved = recordsSaved
         traceLine("PULL \(pullNumber) DONE: \(saved) records in \(batchesSaved) batches, \(recordsCleared) old records dropped, \(Int(Date.now.timeIntervalSince(syncStartedAt))) s. Phone battery \(Self.phoneBattery()), band \(info.batteryPercent.map { "\(Int($0.rounded()))%" } ?? "?").\(saved > 0 ? " Recalculating." : "")")
         if countedSincePull.minutes > 0 {
@@ -862,7 +873,7 @@ final class BandManager {
         let opened = recalculateAfterOpening
         recalculateAfterOpening = false
         guard saved > 0 || opened else {
-            stage = .upToDate
+            stage = stageAfterPull
             afterwards()
             return
         }
@@ -886,7 +897,7 @@ final class BandManager {
                 let computed = Date.now
                 try PulseStore.apply(output, to: context)
                 self?.traceLine("RECOMPUTE: \(Int(computed.timeIntervalSince(started) * 1000)) ms in the background, \(Int(Date.now.timeIntervalSince(computed) * 1000)) ms writing results on the main thread")
-                if self?.stage == .syncing { self?.stage = .upToDate }
+                if let self, self.stage == .syncing { self.stage = self.stageAfterPull }
                 self?.onDataChanged?()
             } catch {
                 self?.stage = .failed("The data was saved, but the metrics could not be recalculated: \(error.localizedDescription)")

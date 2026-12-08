@@ -96,6 +96,18 @@ final class SyncWorker: @unchecked Sendable {
         }
     }
 
+    /// The low-battery pause (`LowBatteryPause`): read the battery only, no download. Nothing while a download runs.
+    func askBattery() {
+        queue.async { [self] in
+            guard var current = session else { return }
+            let effects = current.askBattery()
+            session = current
+            guard !effects.isEmpty else { return }
+            trace.add("BATTERY CHECK: paused for low battery, reading the band's battery only", at: Date().timeIntervalSince1970)
+            run(effects)
+        }
+    }
+
     func setLive(_ on: Bool) {
         queue.async { [self] in
             guard var current = session else { return }

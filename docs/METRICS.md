@@ -533,6 +533,20 @@ owner walks. The minute's own count replaces it when the minute closes.
 counts only the download's own packets. Until 2026-11-21 any packet counted, so with the stream on a stopped download looked
 alive forever: no pull ran again, calories, sleep and recovery stopped updating, and the stream was never decided again.
 
+**Low battery** (`LowBatteryPause`, `ChargingGuess`). Below 5% band battery and not charging, no new download starts. A download
+already running finishes: nothing is acked before it is saved, so a band that runs flat in the middle loses nothing. The
+connection stays open, the heartbeat keeps Pulse awake (the stream is off below 15%), and at every pull time Pulse reads only the
+battery (GET_BATTERY_LEVEL). Once the band is charging or back at 5%, the next pull runs at once. "Sync anyway" in Settings > Band
+runs one full pull while paused. The band's own charging reports (CHARGING_ON / CHARGING_OFF events, the flag in its
+BATTERY_LEVEL events) win. Without them, GET_BATTERY_LEVEL has no charging flag, so Pulse judges from the readings: charging once a
+reading is 1% or more above the lowest one before it, not charging once one is 1% or more below the highest one since.
+
+*Changed 2026-12-08:* the pause used to hang up and ask again after 20 minutes. iOS doesn't run that timer while Pulse is in the
+background, and with the connection gone nothing else woke Pulse. On 2026-12-06 the band went under 5% at 15:28 and nothing synced
+for two days, charged or not (step counting had already stopped at about 20:00 the evening before, when it fell under 15%). A
+nearly flat band on the charger also looked like one that wasn't (one reading, no charging flag), so it paused again on every
+connect. Before, one rise of 1% also counted as charging for the rest of the connection, which now lasts days.
+
 The phone has to be within Bluetooth range: steps taken away from it aren't counted. While it streams, the band sends about 4 kB a
 second, so it uses more of the band's and the phone's battery; the sync log has each pull's battery levels.
 

@@ -55,7 +55,8 @@ Port OpenStrap only from commit `e59d63c` or earlier: that code is MIT, and late
 
 Band connection and kept reconnect, band clock set, history drain (a batch is acked only after it
 is saved), the data cutoff (`BandDataCutoff`: the band was bought used, older records belong to the
-previous owner and are dropped), the low-battery pause (below 5%, "Sync anyway" overrides once), and the 100 Hz motion
+previous owner and are dropped), the low-battery pause (below 5%, "Sync anyway" overrides once; it stays connected and
+reads only the battery until the band charges, `LowBatteryPause`), and the 100 Hz motion
 stream (command 0x3F): off on every connect, then on only as `MotionStreamPolicy` allows (worn, not asleep, band battery
 from 15%; always during a step test). It sends about 4 kB a second, so it costs band and phone battery. Whenever the stream
 is off, live heart rate runs as the heartbeat that keeps Pulse awake to pull (`MotionStreamPolicy.heartbeat`); without it

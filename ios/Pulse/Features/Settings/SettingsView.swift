@@ -209,8 +209,8 @@ struct SettingsView: View {
                 ValueRow(label: "Firmware", value: record.firmwareVersion ?? "Unknown",
                          emphasized: record.firmwareVersion != nil)
                 Hairline()
-                ValueRow(label: "Battery", value: record.batteryPercent.map { "\(Int($0.rounded()))%" } ?? "Unknown",
-                         emphasized: record.batteryPercent != nil)
+                ValueRow(label: "Battery", value: batteryText(record),
+                         emphasized: record.batteryPercent != nil && !band.isLost(record))
                 Hairline()
                 ValueRow(label: "Wear sensor", value: WearSensorStore.shared.rowText,
                          emphasized: WearSensorStore.shared.status.label == "No errors")
@@ -276,6 +276,14 @@ struct SettingsView: View {
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(version) (\(build))"
+    }
+
+    /// "62%", or "5%, last seen Dec 1, 9:40 PM" when the band has been away a while: the reading is old (DESIGN.md §4).
+    private func batteryText(_ record: BandRecord) -> String {
+        guard let battery = record.batteryPercent else { return "Unknown" }
+        let percent = "\(Int(battery.rounded()))%"
+        guard band.isLost(record), let seen = record.lastSeenAt else { return percent }
+        return "\(percent), last seen \(seen.formatted(date: .abbreviated, time: .shortened))"
     }
 
     /// The day your own data starts. The band was bought used: anything older is the previous

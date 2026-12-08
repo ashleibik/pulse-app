@@ -258,6 +258,13 @@ public struct BandSession: Sendable {
         return effects + map(sync.start(setClockTo: nil))
     }
 
+    /// Reads the band's battery between downloads, nothing else: the low-battery pause (`LowBatteryPause`) asks this instead
+    /// of pulling. The answer comes as `.info`. Does nothing while a download runs or before the first one has finished.
+    public mutating func askBattery() -> [Effect] {
+        guard phase == .finished else { return [] }
+        return flushQuiet() + write(Whoop.Command.getBattery(seq: seq.next()), "GET_BATTERY_LEVEL")
+    }
+
     /// The app's watchdog saw no data for a while during the download.
     public mutating func stalled() -> [Effect] {
         guard phase == .syncing else { return [] }

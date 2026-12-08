@@ -151,7 +151,7 @@ struct PairingView: View {
 
         case .paused(let message):
             step(symbol: "battery.25percent", title: "Charge\nyour band",
-                 text: "\(message). The band's battery is below \(Int(BandManager.lowBatteryPercent))%. Everything downloaded so far is saved; the rest comes with the next sync.")
+                 text: "\(message). The band's battery is below \(Int(BandManager.lowBatteryPercent))%. Everything downloaded so far is saved. Pulse stays connected and syncs the rest as soon as the band is charging.")
             bandFacts
 
         case .failed(let message):
