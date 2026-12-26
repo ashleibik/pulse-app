@@ -28,15 +28,16 @@ enum BandDataCutoff {
         UserDefaults.standard.set(calendar.startOfDay(for: day).timeIntervalSince1970, forKey: key)
     }
 
-    /// First pairing: the start of today. Does nothing if a date already exists.
-    static func setOnFirstPairing(now: Date = .now) {
+    /// First pairing: the start of the owner's first pairing day, 17 Nov 2026 (`BandDataStart`), so a new
+    /// install never drops the owner's unsynced days. Does nothing if a date already exists.
+    static func setOnFirstPairing(now: Date = .now, calendar: Calendar = .current) {
         guard date == nil else { return }
-        set(now)
+        set(BandDataStart.forFirstPairing(at: now, calendar: calendar), calendar: calendar)
     }
 
     /// The day this install first paired its band. Earlier versions didn't record it and guessed
     /// "a week ago"; the owner's band was first paired in Pulse on 17 Nov 2026.
-    static let knownPairingDay = DateComponents(year: 2026, month: 11, day: 17)
+    static let knownPairingDay = BandDataStart.ownerFirstPairing
     private static let pairingDayFixKey = "bandDataStartsAt.pairingDayFix.v1"
 
     /// Once, for an install that paired before the pairing day was stored: use the real pairing day
