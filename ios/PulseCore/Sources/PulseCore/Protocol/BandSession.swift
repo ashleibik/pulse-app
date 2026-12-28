@@ -114,6 +114,26 @@ public struct BandSession: Sendable {
     private var motionClock = MotionClock()
     /// From GET_DATA_RANGE: where the band's unsynced data starts and ends (flash pages).
     private var range: (trim: UInt32, write: UInt32, capacity: UInt32)?
+    /// Band time (unix seconds) of the newest event and battery reading applied to `info`: an older one never replaces it.
+    private var stateAsOf: Double = 0
+    private var batteryAsOf: Double = 0
+
+    /// How old a band event may be and still describe the band now. The band stores events with its history and replays
+    /// them during a download, hours after they happened; a live event is stamped with the band's clock of that second.
+    public static let currentEventWindow: Double = 600
+
+    /// True when the event happened in the last `currentEventWindow` seconds by the band's clock (the phone's time plus
+    /// the offset GET_CLOCK measured). An event dated by an unset clock can't be placed, so it is not current.
+    private func isCurrent(_ event: Whoop.Event, now: Double) -> Bool {
+        guard Whoop.plausibleUnix(event.timestamp) else { return false }
+        let offset = info.bandClockSource == "GET_CLOCK" ? (info.clockOffsetSeconds ?? 0) : 0
+        return Double(event.timestamp) >= now + offset - Self.currentEventWindow
+    }
+
+    /// The band's clock now, as far as we know it: for readings that carry no date of their own.
+    private func bandNow(_ now: Double) -> Double {
+        now + (info.bandClockSource == "GET_CLOCK" ? (info.clockOffsetSeconds ?? 0) : 0)
+    }
 
     /// - Parameter discardBefore: unix seconds; history older than this is the previous owner's and
     ///   is dropped unread (still acked, which frees the band's memory). nil = keep everything.
@@ -304,7 +324,11 @@ public struct BandSession: Sendable {
         case .commandResponse(let response):
             var effects = [log(.fromBand, channel, "\(response.opcodeName) -> \(response.statusName)", frame.raw)]
             var changed = false
-            if let battery = response.batteryPercent { info.batteryPercent = battery; changed = true }
+            if let battery = response.batteryPercent {
+                info.batteryPercent = battery; changed = true
+                // Fresh: a replayed event from before it doesn't replace it (a minute's slack for the band's clock drift).
+                batteryAsOf = max(batteryAsOf, bandNow(now) - 60)
+            }
             if response.opcode == Int(Whoop.Cmd.getBatteryLevel.rawValue) {
                 // Every reading, with where it came from: to tell a real 0% from a bad read later.
                 effects.append(.trace(response.batteryPercent.map { String(format: "BATTERY %.1f%% (GET_BATTERY_LEVEL, fresh)", $0) }
@@ -341,17 +365,29 @@ public struct BandSession: Sendable {
         case .event(let event):
             var effects = [log(.fromBand, channel, "Event \(event.eventName)", frame.raw)]
             var changed = false
-            if let battery = event.batteryPercent { info.batteryPercent = battery; changed = true }
-            if let charging = event.charging { info.isCharging = charging; changed = true }
-            let at = Whoop.plausibleUnix(event.timestamp) ? HistorySync.utc(event.timestamp) : "unset clock (\(event.timestamp))"
+            // During a download the band replays the events it stored with the history: a battery level
+            // from this morning, a wrist-off from yesterday. Only a recent event says how the band is now.
+            let stamp = Double(event.timestamp)
+            let current = isCurrent(event, now: now)
+            let applies = current && stamp >= stateAsOf        // never step back to an older state
+            if applies {
+                stateAsOf = stamp
+                if let battery = event.batteryPercent, stamp >= batteryAsOf {
+                    batteryAsOf = stamp
+                    info.batteryPercent = battery; changed = true
+                }
+                if let charging = event.charging { info.isCharging = charging; changed = true }
+            }
+            let at = (Whoop.plausibleUnix(event.timestamp) ? HistorySync.utc(event.timestamp) : "unset clock (\(event.timestamp))")
+                + (current ? "" : ", old: not the band's state now")
             switch Whoop.EventID(rawValue: UInt16(truncatingIfNeeded: event.eventID)) {
-            case .wristOn: info.isWorn = true; changed = true
-            case .wristOff: info.isWorn = false; changed = true
+            case .wristOn: if applies { info.isWorn = true; changed = true }
+            case .wristOff: if applies { info.isWorn = false; changed = true }
             case .chargingOn:
-                info.isCharging = true; changed = true
+                if applies { info.isCharging = true; changed = true }
                 effects.append(.trace("CHARGING ON (band event at \(at))"))
             case .chargingOff:
-                info.isCharging = false; changed = true
+                if applies { info.isCharging = false; changed = true }
                 effects.append(.trace("CHARGING OFF (band event at \(at))"))
             case .batteryLevel:
                 let volts = event.batteryMillivolts.map { "\($0) mV" } ?? "? mV"

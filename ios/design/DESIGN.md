@@ -92,8 +92,12 @@ plain-language paragraph.
 an `arrow.triangle.2.circlepath` icon; "Syncing…" while a pull runs. After 2 hours without a finished pull it is a warning:
 `warn` with an `exclamationmark.triangle` icon ("Last synced 3h 12m ago"), because pulls run every 5 minutes in the background
 and a gap that long means the background sync stopped (docs/METRICS.md §15). A pull catching up shows "Syncing… last synced
-11h 20m ago" in `secondary`. No line before the band's first pull. It is the one exception to "syncing is invisible" (§4):
-the owner asked to see it after a night that never synced.
+11h 20m ago" in `secondary`. A pull that has run 5 seconds and knows how far it is adds its progress and the time left,
+updated with each batch: "Syncing 11h 20m · 48% · about 3 min left" (catching up) or "Syncing… 48% · under a minute left".
+The time left is measured, not guessed: the time so far divided by the share done. A short pull (under 5 seconds) shows only
+"Syncing…". No line before the band's first pull, apart from that first pull's own progress. It is the one exception to
+"syncing is invisible" (§4): the owner asked to see it after a night that never synced, and to see how long a long catch-up
+has left.
 
 ## 4b-2. Sleep is only shown when it is finished
 
@@ -181,7 +185,8 @@ bar toward the goal (`accent` fill on a `border` track, full at the goal), and o
 (wording the owner chose, 2026-11-28; the band's stored history holds too little motion to count steps, docs/METRICS.md §15). While the band streams, today's count includes the minute in progress and moves as you walk (every 5 seconds,
 `numericText` transition), on Today and on the Activity tab. When the band isn't counting right now, today's card adds a second
 `caption` saying why: "Paused while you sleep.", "Paused: the band isn't on your wrist.", "Paused: the band's battery is low.",
-"Not counting: the band isn't connected." or "Waiting for the band…".
+"Not counting: the band isn't connected.", "Counting starts once the sync is done." (connected, a pull running and no decision
+yet: the stream decides from the newest minutes, which that pull brings) or "Waiting for the band…".
 
 While Pulse is on screen it pulls from the band every minute (5 minutes in the background), so calories, strain and the rest of
 today keep up without pulling to refresh.
@@ -223,7 +228,9 @@ calendar (§4b-12). The count is NOOP's streak calculator (docs/METRICS.md §17)
 ## 4b-14. Health monitor
 
 The Today card checks last night's HRV, resting heart rate and breathing rate against your own range (docs/METRICS.md §18). Each
-metric is checked only once it has 7 earlier nights; until none has, the card shows "Learning" with "n of 7 nights" and an hourglass.
+metric is checked only once it has 7 earlier nights; until none has, the card shows "Learning" with "n of 7 nights" (nights with a
+reading) and an hourglass. Once the range is known but last night has no reading yet (no sleep, or the night is still syncing), it
+shows "No night yet" with "Checked after your sleep" and `moon.zzz`, never "7 of 7 nights".
 All checked metrics inside: "Within range" (`accent`) with "3/3 metrics". Any outside: "Out of range" (`warn`) and the detail names
 each one and its direction instead of a count ("HRV low", "HRV low · Resting HR high"), so you know what to look at.
 

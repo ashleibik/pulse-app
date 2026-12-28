@@ -88,3 +88,25 @@ private let now = Date(timeIntervalSince1970: 1_795_820_000)
     // A phone clock set back never shows a negative age.
     #expect(SyncFreshness.line(lastSync: now.addingTimeInterval(120), now: now, syncing: false)?.text == "Synced just now")
 }
+
+@Test func aLongPullSaysHowFarItIsAndHowLongIsLeft() {
+    func text(_ secondsAgo: TimeInterval?, fraction: Double?, elapsed: TimeInterval?, syncing: Bool = true) -> String? {
+        SyncFreshness.line(lastSync: secondsAgo.map { now.addingTimeInterval(-$0) }, now: now, syncing: syncing,
+                           fraction: fraction, pullElapsed: elapsed)?.text
+    }
+    // 2026-12-27: 17 h piled up; 188 s in, about half was saved (it took ~6.5 minutes in all).
+    #expect(text(17 * 3600 + 26 * 60, fraction: 0.48, elapsed: 188) == "Syncing 17h 26m · 48% · about 4 min left")
+    #expect(text(10 * 60, fraction: 0.8, elapsed: 20) == "Syncing… 80% · under a minute left")
+    #expect(text(3 * 86_400, fraction: 0.1, elapsed: 120) == "Syncing 3 days · 10% · about 18 min left")
+    #expect(text(30 * 86_400, fraction: 0.02, elapsed: 120) == "Syncing 30 days · 2% · about 1h 38m left")
+    // A short pull, or one too young to have a pace, says only "Syncing…".
+    #expect(text(10 * 60, fraction: 0.5, elapsed: 2) == "Syncing…")
+    #expect(text(10 * 60, fraction: 0.005, elapsed: 30) == "Syncing…")
+    #expect(text(10 * 60, fraction: nil, elapsed: 30) == "Syncing…")
+    #expect(text(11 * 3600, fraction: nil, elapsed: 30) == "Syncing… last synced 11h ago")
+    // The first pull after pairing has no "last synced", but shows its progress.
+    #expect(text(nil, fraction: 0.25, elapsed: 60) == "Syncing… 25% · about 3 min left")
+    #expect(text(nil, fraction: 0.25, elapsed: 2) == nil)
+    // Not syncing: the progress is ignored.
+    #expect(text(10 * 60, fraction: 0.5, elapsed: 30, syncing: false) == "Synced 10 min ago")
+}

@@ -85,7 +85,7 @@ parameter sets are brute-forcing artifacts.
 | 0x28 | REALTIME_DATA (HR + RR) | DATA | 🟢 |
 | 0x2B | REALTIME_RAW: 100 Hz motion (inner length 1,920) or optical (1,924), while 0x3F is on. See §8b | DATA | 🟡 [NOOP] captures |
 | 0x2F | HISTORICAL_DATA (1 Hz record) | DATA | 🟢 |
-| 0x30 | EVENT | EVENTS | 🟢 |
+| 0x30 | EVENT | EVENTS (live). During a history download the band also replays its stored events on DATA, dated when they happened (owner's band, 2026-12-27: BATTERY_LEVEL 53.2% from 10:38Z arriving at 03:52Z next day, after a fresh GET_BATTERY_LEVEL of 37.9%). Only events from the last 10 minutes set the band's state (`BandSession.currentEventWindow`) | 🟢 |
 | 0x31 | METADATA (history markers) | DATA | 🟢 |
 | 0x32 | CONSOLE_LOGS | Readable firmware status lines, for example `TIGHTNESS V1: ... loose flag = 1`. Seen on the owner's band: inner `[4:8]` unix time, `[10:12]` size, `[12]` = 1, then 50 text bytes that continue in the next packet (lines are cut mid-word), then 0 | 🟡 |
 | 0x33 / 0x34 | REALTIME_IMU / HISTORICAL_IMU | DATA | 🟡 |

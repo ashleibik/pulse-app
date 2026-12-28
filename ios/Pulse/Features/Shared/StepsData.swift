@@ -48,13 +48,15 @@ enum StepsData {
     static let notCountedText = "Counts steps while your iPhone is near the band."
 
     /// Why the band isn't counting right now (DESIGN.md §4b-8). nil while it counts.
-    static func pausedText(_ decision: MotionStreamPolicy.Decision?, connected: Bool) -> String? {
+    /// `syncing`: a pull is running. The stream decides only after it, from the newest minutes that pull brings.
+    static func pausedText(_ decision: MotionStreamPolicy.Decision?, connected: Bool, syncing: Bool = false) -> String? {
         switch decision {
         case .stream: nil
         case .asleep: "Paused while you sleep."
         case .notWorn: "Paused: the band isn't on your wrist."
         case .lowBattery: "Paused: the band's battery is low."
-        case nil: connected ? "Waiting for the band…" : "Not counting: the band isn't connected."
+        case nil: !connected ? "Not counting: the band isn't connected."
+            : syncing ? "Counting starts once the sync is done." : "Waiting for the band…"
         }
     }
 

@@ -171,7 +171,8 @@ final class BandManager {
     /// Watchdog: if the band sends nothing for this long during a pull, ask again.
     private static let stallSeconds: TimeInterval = 25
     @ObservationIgnored private var watchdog: Task<Void, Never>?
-    @ObservationIgnored private var syncStartedAt = Date.now
+    /// When the running pull started: Today's sync line measures the time left from it (`SyncFreshness`).
+    @ObservationIgnored private(set) var syncStartedAt = Date.now
     @ObservationIgnored private var lastPullAt: Date?
     @ObservationIgnored private var pullNumber = 0
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?

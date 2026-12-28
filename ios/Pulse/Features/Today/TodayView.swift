@@ -161,11 +161,14 @@ struct TodayView: View {
     }
 
     /// "Synced 4 min ago", or a `warn` line after 2 hours without a finished pull (DESIGN.md §4b, sync line). Today only.
+    /// A long pull adds its progress and time left, updated with each batch (`band.progress` changes then).
     @ViewBuilder private var syncLine: some View {
         if isToday {
             TimelineView(.periodic(from: .now, by: 30)) { timeline in
-                if let line = SyncFreshness.line(lastSync: bands.first?.lastHistorySyncAt, now: timeline.date,
-                                                 syncing: band.stage == .syncing) {
+                let syncing = band.stage == .syncing
+                if let line = SyncFreshness.line(lastSync: bands.first?.lastHistorySyncAt, now: .now, syncing: syncing,
+                                                 fraction: syncing ? band.progress.fraction : nil,
+                                                 pullElapsed: syncing ? Date.now.timeIntervalSince(band.syncStartedAt) : nil) {
                     Label {
                         Text(line.text)
                     } icon: {
@@ -259,7 +262,11 @@ struct TodayView: View {
         check(.respiratoryRate, respiratory.today, history: respiratory.history, minSpread: 1)
         guard !checks.isEmpty else {
             let needed = HealthMonitor.minimumNights
-            return ("Learning", "\(min(earlier.count, needed)) of \(needed) nights", "hourglass", DS.Colors.secondary)
+            let nights = [earlier.compactMap(\.hrvRMSSD).count, earlier.compactMap(\.restingHeartRate).count,
+                          respiratory.history.count].max() ?? 0
+            // The range is known, last night has no reading yet (no sleep, or it is still syncing): not "7 of 7 nights".
+            if nights >= needed { return ("No night yet", "Checked after your sleep", "moon.zzz", DS.Colors.secondary) }
+            return ("Learning", "\(nights) of \(needed) nights", "hourglass", DS.Colors.secondary)
         }
         if let flagged = HealthMonitor.flaggedText(checks) {
             return ("Out of range", flagged, "exclamationmark", DS.Colors.warn)
@@ -340,7 +347,8 @@ struct TodayView: View {
                 .textStyle(.caption)
                 .foregroundStyle(DS.Colors.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if isToday, let paused = StepsData.pausedText(band.streamDecision, connected: band.isConnected) {
+            if isToday, let paused = StepsData.pausedText(band.streamDecision, connected: band.isConnected,
+                                                          syncing: band.stage == .syncing) {
                 Text(paused)
                     .textStyle(.caption)
                     .foregroundStyle(DS.Colors.secondary)
