@@ -257,6 +257,17 @@ you pick one, then a secondary pill "Use my usual wake-up time"), and after a ha
 one `body` line with the sleep to aim for and the share of tonight's need, and one `caption` with the minutes added for the time you
 usually lie awake. Without a wake-up time it asks for one. The bedtime reminder uses the same wake-up time and goal.
 
+## 4b-15. Reinstall reminder
+
+A free Apple ID signs Pulse for 7 days, and after that it won't open until it is installed again (owner's request, 2026-12-27). Pulse
+reads the real end date from its own signing profile (`embedded.mobileprovision`, `ReinstallReminder`) and schedules local
+notifications at 10:00 two days before, 10:00 the day before and 19:00 the day before (only those still ahead and before the end):
+"Reinstall Pulse by Fri, Jan 2, 12:58 AM" with "Free signing runs out then and Pulse won't open. Install Pulse.ipa again with
+Sideloadly, bundle ID dev.pulseband.app, and all your data stays." The bundle ID is the installed app's own. They are rescheduled
+each time Pulse opens or syncs, so a new install or a refresh moves them. They don't depend on the bedtime and recovery switch; iOS
+asks for permission the first time Pulse opens with an end date, and with permission refused there is no reminder. Settings > About
+shows a "Signed until" row with the date (`warn` from 2 days before). An app without a signing profile has no row and no reminder.
+
 ## 4c. Home Screen widget
 
 Last night at a glance: recovery ring (zone colour + the word), sleep score and sleep time. Small

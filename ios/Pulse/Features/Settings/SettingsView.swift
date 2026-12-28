@@ -38,9 +38,9 @@ struct SettingsView: View {
             case .steps: "Steps daily goal step counting step test 100 Hz motion stream walk"
             case .band: "Band WHOOP name connection firmware battery wear sensor last sync your data starts sync now forget sync log motion check pair Bluetooth"
             case .cloud: "Cloud upload sign in sign out account Claude connector Strava workouts"
-            case .reminders: "Reminders notifications bedtime recovery"
+            case .reminders: "Reminders notifications bedtime recovery reinstall"
             case .data: "Your data export all data backup import delete all band data undo sleep edits"
-            case .about: "About widget version metrics algorithm"
+            case .about: "About widget signed until signing expires reinstall Sideloadly version metrics algorithm"
             }
         }
     }
@@ -137,7 +137,7 @@ struct SettingsView: View {
 
     /// Bedtime and recovery notifications.
     private var remindersSection: some View {
-        SettingsSection("Reminders", footer: "A nudge 30 minutes before tonight's bedtime, and your recovery score after a sync. Created on this iPhone; nothing is sent anywhere.") {
+        SettingsSection("Reminders", footer: "A nudge 30 minutes before tonight's bedtime, and your recovery score after a sync. The reminder to reinstall Pulse before its signing runs out comes either way. Created on this iPhone; nothing is sent anywhere.") {
             ValueRow(label: "Bedtime and recovery", value: remindersOn ? "On" : "Off", symbol: "bell",
                      emphasized: remindersOn)
             Hairline()
@@ -149,6 +149,7 @@ struct SettingsView: View {
                     } else {
                         remindersOn = await Notifier.enable()
                         Notifier.refresh(context: context)
+                        await Notifier.scheduleReinstall(ask: false)    // permission may be new
                     }
                 }
             }
@@ -181,6 +182,12 @@ struct SettingsView: View {
             ValueRow(label: "Widget link", value: WidgetSnapshot.appGroup ?? "Not available",
                      symbol: "square.grid.2x2")
             Hairline()
+            // When the free signing runs out (DESIGN.md §4b-15). No row when the app has no signing profile.
+            if let signedUntil = Notifier.signedUntil {
+                ValueRow(label: "Signed until", value: Notifier.signedUntilText(signedUntil), symbol: "calendar.badge.clock",
+                         warning: ReinstallReminder.isSoon(expiry: signedUntil, now: .now))
+                Hairline()
+            }
             ValueRow(label: "Version", value: appVersion)
                 .contentShape(Rectangle())
                 .onTapGesture {

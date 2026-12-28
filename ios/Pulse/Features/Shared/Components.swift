@@ -443,6 +443,8 @@ struct ValueRow: View {
     var symbol: String? = nil
     /// `false` greys the value out (for "+0m"-style rows that did not matter).
     var emphasized = true
+    /// A warning (`DS.Colors.warn`) for the value, e.g. "Signed until" two days before it runs out.
+    var warning = false
 
     var body: some View {
         HStack(spacing: DS.Space.m) {
@@ -460,7 +462,7 @@ struct ValueRow: View {
             Text(value)
                 .textStyle(emphasized ? .bodyStrong : .body)
                 .monospacedDigit()
-                .foregroundStyle(emphasized ? DS.Colors.primary : DS.Colors.secondary)
+                .foregroundStyle(warning ? DS.Colors.warn : emphasized ? DS.Colors.primary : DS.Colors.secondary)
                 .multilineTextAlignment(.trailing)
         }
         .frame(minHeight: 52)

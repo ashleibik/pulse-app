@@ -52,6 +52,7 @@ enum BackgroundSync {
     /// Connect if needed, pull what's new, wait for it (at most `seconds`), refresh the widget.
     static func run(container: ModelContainer, seconds: TimeInterval = 25) async {
         schedule()      // book the next ones first, whatever happens below
+        await Notifier.scheduleReinstall(ask: false)    // a Sideloadly refresh while closed moves the date
         let context = container.mainContext
         let band = BandManager.shared
         // When iOS launched the app just for this, no screen exists yet to react to new data.

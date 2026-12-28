@@ -7,8 +7,10 @@ import PulseCore
 ///
 ///   - "Time to wind down": 30 minutes before tonight's bedtime from the Sleep planner.
 ///   - "Recovery is ready": after a band sync, with this morning's score.
+///   - "Reinstall Pulse by …": before the free signing runs out (DESIGN.md §4b-15).
 ///
-/// Off until the user turns them on in Settings (that is when iOS asks for permission).
+/// Bedtime and recovery are off until the user turns them on in Settings (that is when iOS asks for permission). The reinstall
+/// reminder doesn't wait for that switch: iOS asks the first time Pulse opens with a signing end date.
 /// ⚠ Never run on a real phone yet.
 @MainActor
 enum Notifier {
@@ -25,9 +27,51 @@ enum Notifier {
         return granted
     }
 
+    /// Turns off bedtime and recovery only: the reinstall reminder stays (it doesn't depend on this switch).
     static func disable() {
         UserDefaults.standard.set(false, forKey: enabledKey)
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [bedtimeID, recoveryID])
+    }
+
+    // MARK: - Reinstall reminder (DESIGN.md §4b-15)
+
+    private static let reinstallPrefix = "pulse.reinstall."
+
+    /// When the app's free signing runs out, read from its own signing profile. nil when it has none (not sideloaded).
+    static let signedUntil: Date? = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return ReinstallReminder.expiration(profile: data)
+    }()
+
+    /// "Fri, Jan 2, 12:58 AM".
+    static func signedUntilText(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+    }
+
+    /// (Re)schedules the reminders to install Pulse again before `signedUntil`: a new install or a Sideloadly refresh moves the
+    /// date. `ask`: may show iOS's permission question, only while Pulse is on screen (iOS asks once, then remembers).
+    static func scheduleReinstall(ask: Bool) async {
+        guard let expiry = signedUntil else { return }
+        let center = UNUserNotificationCenter.current()
+        var status = await center.notificationSettings().authorizationStatus
+        if status == .notDetermined && ask {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            status = await center.notificationSettings().authorizationStatus
+        }
+        guard status == .authorized || status == .provisional else { return }
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(reinstallPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        let message = ReinstallReminder.message(endsText: signedUntilText(expiry), bundleID: Bundle.main.bundleIdentifier)
+        for (index, date) in ReinstallReminder.reminderDates(expiry: expiry, now: .now).enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = message.title
+            content.body = message.body
+            content.sound = .default
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: reinstallPrefix + "\(index)", content: content, trigger: trigger))
+        }
     }
 
     /// Works out tonight's bedtime from the stored data and (re)schedules the reminder.

@@ -59,6 +59,7 @@ struct RootView: View {
             if phase == .active {
                 band.appBecameActive(context: context)
                 Notifier.refresh(context: context)      // tonight's bedtime reminder
+                Task { await Notifier.scheduleReinstall(ask: true) }    // before the free signing runs out
                 WidgetBridge.publish(context: context)
             } else if phase == .background {
                 BackgroundSync.schedule()               // wake-ups while the app is closed
